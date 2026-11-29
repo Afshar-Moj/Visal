@@ -45,6 +45,32 @@ assert.ok(migration1.includes("new.birth_date > (current_date - interval '18 yea
 assert.match(migration2, /after insert on auth\.users/i, "Signup profile trigger is missing.");
 assert.match(migration3, /create schema if not exists private/i, "Private schema for block checks is missing.");
 assert.doesNotMatch(migration3, /create or replace function public\.is_blocked_pair/i, "Block helper must not be recreated in the public API schema.");
+
+assert.match(
+  migration3,
+  /revoke all on schema private from public,\s*anon,\s*authenticated/i,
+  "The private schema must not be exposed to public or anonymous API roles."
+);
+assert.match(
+  migration3,
+  /grant usage on schema private to authenticated/i,
+  "Authenticated RLS policies need access to the private helper schema."
+);
+assert.match(
+  migration3,
+  /revoke all on function private\.is_blocked_pair\(uuid,\s*uuid\) from public,\s*anon,\s*authenticated/i,
+  "The private block helper must start with no client-role execution grants."
+);
+assert.match(
+  migration3,
+  /grant execute on function private\.is_blocked_pair\(uuid,\s*uuid\) to authenticated/i,
+  "Only authenticated policy evaluation should be allowed to execute the block helper."
+);
+assert.match(
+  migration3,
+  /create or replace function private\.is_blocked_pair[\s\S]*?security definer[\s\S]*?set search_path = ''[\s\S]*?set row_security = off/i,
+  "The private block helper must retain its hardened execution settings."
+);
 assert.match(migration4, /drop policy if exists "private_data_update_own" on public\.private_user_data/i, "Client-side birth-date editing must be disabled.");
 
 console.log("Visal static project checks passed.");
